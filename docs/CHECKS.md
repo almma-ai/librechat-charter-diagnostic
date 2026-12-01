@@ -1,6 +1,6 @@
 # Checks
 
-Every check, the clause of the [Delegation Charter Specification v0.1.1](https://github.com/almma-ai/delegation-charter/blob/main/SPEC.md) it tests, and how it is decided on LibreChat v0.8.8. Source: `lib/agents.js` (per agent) and `lib/conformance.js` (per deployment).
+Every check, the clause of the [Delegation Charter Specification v0.1.3](https://github.com/almma-ai/delegation-charter/blob/main/SPEC.md) it tests, and how it is decided on LibreChat v0.8.8. Source: `lib/agents.js` (per agent) and `lib/conformance.js` (per deployment).
 
 ## Status vocabulary
 

@@ -1,5 +1,5 @@
 {
-  "spec": "delegation-charter/0.1.1",
+  "spec": "delegation-charter/0.1.3",
   "id": "chr_agent_hr_policy",
   "version": 0,
   "name": "HR Policy Assistant",
@@ -9,8 +9,16 @@
   "review_date": null,
   "state": "draft",
   "activation": null,
+  "binding": {
+    "agent_ref": "librechat:agent_hr_policy",
+    "method": "agent-config/1",
+    "fingerprint": "sha256:2fa3f173a9f7bba5c0cc51238e70fada43857a760fd61501773ca469dd70034e",
+    "attested_by": "owner",
+    "attester": "https://chat.northwind.example",
+    "computed_at": "2026-12-01T04:02:46.799Z"
+  },
   "owner": {
-    "identity": "user:6abd95d8b3431f7ff4be8c36"
+    "identity": "user:6955b9000000000000000003"
   },
   "escalation_recipient": {
     "identity": null,
@@ -75,7 +83,7 @@
     "retention_days": null
   },
   "_diagnostic": {
-    "generated_at": "2026-10-01T15:14:54.887Z",
+    "generated_at": "2026-12-01T04:02:46.799Z",
     "agent_id": "agent_hr_policy",
     "approval_required": true,
     "inferred": [
@@ -90,6 +98,10 @@
       {
         "field": "systems[].access",
         "from": "tool names and OpenAPI methods; confirm each"
+      },
+      {
+        "field": "binding",
+        "from": "fingerprint of the agent's stored configuration (agent-config/1), attested by owner; recomputed at activation if the agent changes before then"
       },
       {
         "field": "owner",

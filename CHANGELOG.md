@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.3.0 (2026-12-01)
+
+Against Delegation Charter Specification v0.1.3 (draft, [pull request #3](https://github.com/almma-ai/delegation-charter/pull/3)).
+
+- **Agent fingerprints.** Every draft charter now carries a `binding`: a fingerprint of its agent's stored configuration (method `agent-config/1`): instructions, provider and model, tools, actions, whole-server MCP grants, sub-agents, behavior settings and attached file IDs. It is computed from what LibreChat stores, never from what the agent says about itself.
+- **Who computed it.** A run against the live database by a verified admin records the fingerprints as attested by the platform; a run on a snapshot file records them as attested by the owner, because a file can be edited. `--attester` names the deployment (default `DOMAIN_CLIENT` or `DOMAIN_SERVER`).
+- **`--check-bindings <dir>`** recomputes the fingerprint of every bound charter in a folder and reports which agents changed since their charter was bound, in `bindings.json`, a new report section and the console. Exit code 4 if any changed, so a scheduled job can alert the owner.
+- Draft charters move to spec v0.1.3. They propose trigger 5 (an action found wrong after it ran) for agents that can write, and ask for a reversal owner for each write tool (spec v0.1.2).
+- Fix: draft charters gave code-execution tools and whole-server MCP grants the access values `code` and `unknown`, which the spec does not define. They now start as `irreversible`, the most cautious class, with a note asking the owner to narrow them. All 13 demo drafts validate against the v0.1.3 JSON Schema.
+- The collector also reads each agent's `model_parameters` (scalar values only; anything named like a key, token, secret, password or credential is dropped) and the file IDs in `tool_resources`. It never reads file contents.
+- lib/fingerprint.js is the second place allowed to call `createHash('sha256').update(...)`; AGENTS.md and scripts/security-check.sh say so.
+
 ## 0.2.0 (2026-11-18)
 
 - New report section, *Your gaps against the EU AI Act*: the same evidence read against the EU AI Act (as amended by Regulation (EU) 2026/1744), ISO/IEC 42001 Annex A and NIST AI RMF 1.0, one row per requirement, each Gap, Partial, Evidence found or Not assessed.

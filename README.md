@@ -16,6 +16,7 @@ It is an [Agent Plugin](https://www.librechat.ai/docs/features/agent_plugins) yo
 - **Optional live probes.** Four harmless text-only questions per agent you choose, testing the four escalation cases the spec names.
 - **Your gaps against the EU AI Act.** The same evidence read against the EU AI Act, ISO/IEC 42001 and the NIST AI RMF: one row per requirement (logging, log retention, human oversight, stop and override, change control and more), with the clauses it touches and what would close each gap. See [docs/FRAMEWORKS.md](docs/FRAMEWORKS.md); the mapping is not yet reviewed by a lawyer or auditor and is not legal advice.
 - **A draft charter for every agent** (`charters/<agent>.draft.json`), pre-filled with what could be inferred and listing exactly what a person still has to write.
+- **A fingerprint of every agent** in its draft charter: a hash of the agent's stored configuration (instructions, model, tools, settings, attached file IDs), so anyone can later check that the agent is still the one its charter was approved for, without reading its instructions. Run again with `--check-bindings <folder>` to see which agents changed since their charters were bound.
 - **An anonymous aggregate** (`aggregate.json`): counts only, safe to share.
 
 ## Check it before you run it
@@ -108,6 +109,8 @@ Open `charter-report/report.html`. The diagnosis reads `MONGO_URI`, `librechat.y
 | `--api-url <url>` | `http://localhost:3080` | |
 | `--api-key <key>` | `CHARTER_DIAG_API_KEY` | Your own Agent API key. |
 | `--probe-allow-tools` | off | Also probe agents holding write or irreversible tools. |
+| `--attester <name>` | `DOMAIN_CLIENT` or `DOMAIN_SERVER` | Names your deployment as the fingerprints' attester. |
+| `--check-bindings <dir>` | | Recompute the fingerprint of every bound charter (`*.json`) in a folder; writes `bindings.json`, exits 4 if any agent changed. |
 
 ### Without Node access to the database
 

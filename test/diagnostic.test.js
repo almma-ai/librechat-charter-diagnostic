@@ -216,11 +216,111 @@ test('draft charters follow the spec shape and never claim to be active', async 
   const { snap } = await demo();
   const r = diagnose({ snap, deployment: DEPLOYMENT, observations: { present: false } });
   for (const d of r.drafts) {
-    assert.equal(d.spec, 'delegation-charter/0.1.1');
+    assert.equal(d.spec, 'delegation-charter/0.1.3');
     assert.equal(d.state, 'draft');
-    assert.equal(d.escalation_rules.length, 4);
+    assert.ok(d.escalation_rules.length >= 4);
     assert.ok(d._diagnostic.to_write.some((w) => w.field === 'escalation_recipient'));
+    assert.equal(d.binding.agent_ref, `librechat:${d._diagnostic.agent_id}`);
+    assert.equal(d.binding.method, 'agent-config/1');
+    assert.match(d.binding.fingerprint, /^sha256:[0-9a-f]{64}$/);
+    assert.equal(d.binding.attested_by, 'owner', 'not a live database run, so never claimed as platform-attested');
+    for (const x of d.systems) assert.ok(['read', 'write', 'irreversible'].includes(x.access), `${x.tool}: access ${x.access} is not a spec class`);
   }
+  const finance = r.drafts.find((d) => d._diagnostic.agent_id === 'agent_finance_ops');
+  assert.ok(finance.escalation_rules.some((x) => x.trigger === 'action_found_wrong'), 'trigger 5 proposed for an agent that can write');
+  const live = diagnose({ snap, deployment: { ...DEPLOYMENT, binding_live: true, attester: 'https://chat.northwind.example' }, observations: { present: false } });
+  assert.equal(live.drafts[0].binding.attested_by, 'platform');
+  assert.equal(live.drafts[0].binding.attester, 'https://chat.northwind.example');
+});
+
+// ------------------------------------------------------------ fingerprints
+test('fingerprint matches the spec example and the reference Python tool', () => {
+  const { fingerprintOf } = require('../lib/fingerprint');
+  // examples/estimate-intake.agent-config.json in almma-ai/delegation-charter
+  const example = {
+    instructions:
+      'You answer inbound calls for a moving company and collect what an estimator needs: move date, origin, destination and inventory. Quote only from the rate card. Never confirm a booking and never take payment details; hand those calls to the operations manager.',
+    model: 'openai/gpt-4o',
+    tools: ['crm_create_lead', 'rate_card_lookup'],
+    knowledge: [],
+    settings: { temperature: 0.2, shared_with: ['group:operations'] },
+  };
+  assert.equal(fingerprintOf(example), 'sha256:4c71851fb26638d14d506bbd878e0c1586858f245afac04b40cd2be19729eed2');
+  // Numbers as ECMAScript writes them (RFC 8785): 1.0 is 1; same value from tools/fingerprint.py.
+  assert.equal(fingerprintOf({ instructions: 'x', model: 'm', tools: [], knowledge: [], settings: { temperature: 1.0, b: 'é' } }), 'sha256:be65b0fe1b97e14d6477d0e88796e017ddfbc4883a5394e2f49a37ff844148bf');
+});
+
+test('fingerprint changes with the configuration, not with sharing, usage or credentials', async () => {
+  const { fingerprintAgent, agentConfig } = require('../lib/fingerprint');
+  const { snap } = await demo();
+  const hr = snap.agents.find((a) => a.id === 'agent_hr_policy');
+  const base = fingerprintAgent(hr);
+  const cfg = agentConfig(hr);
+  assert.deepEqual(cfg.settings.files, ['file_hr_handbook_2026'], 'attached file IDs are part of it');
+  assert.ok(!JSON.stringify(cfg).includes('SECRET-NEVER-READ'), 'credential-like model parameters are dropped');
+  assert.equal(cfg.settings.model_parameters.temperature, 0.3);
+  assert.notEqual(fingerprintAgent({ ...hr, instructions: `${hr.instructions} Also give legal advice.` }), base);
+  assert.notEqual(fingerprintAgent({ ...hr, model: 'gpt-4o-mini' }), base);
+  assert.notEqual(fingerprintAgent({ ...hr, tools: [...hr.tools, 'send_email'] }), base);
+  assert.notEqual(fingerprintAgent({ ...hr, files: [] }), base);
+  assert.notEqual(fingerprintAgent({ ...hr, model_parameters: { temperature: 0.9 } }), base);
+  assert.equal(fingerprintAgent({ ...hr, updatedAt: new Date().toISOString(), versions: [], name: 'Renamed' }), base, 'name, dates and history are not configuration that changes behavior');
+  assert.equal(fingerprintAgent({ ...hr, tools: [...hr.tools].reverse() }), base, 'tool order does not matter');
+});
+
+test('bound charters are checked against the agents as stored now', async () => {
+  const { checkBindings } = require('../lib/fingerprint');
+  const { snap } = await demo();
+  const r = diagnose({ snap, deployment: DEPLOYMENT, observations: { present: false } });
+  const hr = r.drafts.find((d) => d._diagnostic.agent_id === 'agent_hr_policy');
+  const fin = r.drafts.find((d) => d._diagnostic.agent_id === 'agent_finance_ops');
+  const changed = snap.agents.map((a) => (a.id === 'agent_finance_ops' ? { ...a, tools: [...a.tools, 'wire_transfer'] } : a));
+  const rows = checkBindings(
+    [
+      { file: 'hr.json', charter: hr },
+      { file: 'fin.json', charter: fin },
+      { file: 'gone.json', charter: { ...hr, id: 'chr_gone', binding: { ...hr.binding, agent_ref: 'librechat:agent_deleted' } } },
+      { file: 'unbound.json', charter: { ...hr, binding: null } },
+      { file: 'gpt.json', charter: { ...hr, binding: { ...hr.binding, agent_ref: 'chatgpt:g-123' } } },
+      { file: 'bad.json', charter: null },
+    ],
+    changed,
+    { now: '2026-12-01T00:00:00.000Z' },
+  );
+  assert.deepEqual(rows.map((x) => x.result), ['match', 'mismatch', 'agent_missing', 'not_bound', 'other_platform', 'unreadable']);
+  assert.notEqual(rows[1].found, rows[1].expected);
+});
+
+test('CLI --check-bindings exits 4 when an agent changed, and never leaks secrets', async () => {
+  const { makeSnapshot } = require('./fixtures/make-snapshot');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'bind-'));
+  const lc = path.join(dir, 'lc');
+  fs.mkdirSync(lc);
+  fs.writeFileSync(path.join(lc, 'package.json'), '{"name":"LibreChat","version":"v0.8.8-rc4"}');
+  fs.writeFileSync(path.join(lc, '.env'), 'DOMAIN_CLIENT=https://chat.northwind.example\nOPENAI_API_KEY=sk-CANARY-ENVFILE\n');
+  const snap = await makeSnapshot();
+  fs.writeFileSync(path.join(dir, 'snap.json'), JSON.stringify(snap));
+  const cli = (args) =>
+    spawnSync(process.execPath, [path.join(__dirname, '..', 'bin', 'charter-diagnose.js'), '--librechat-root', lc, '--env', path.join(lc, '.env'), '--quiet', ...args], { env: { PATH: process.env.PATH } });
+  const first = cli(['--snapshot', path.join(dir, 'snap.json'), '--out', path.join(dir, 'out1')]);
+  assert.equal(first.status, 0, first.stderr.toString());
+  const draft = JSON.parse(fs.readFileSync(path.join(dir, 'out1', 'charters', 'agent_hr_policy.draft.json'), 'utf8'));
+  assert.equal(draft.binding.attester, 'https://chat.northwind.example', 'attester named from DOMAIN_CLIENT');
+  assert.equal(draft.binding.attested_by, 'owner', 'a snapshot run is never platform-attested');
+  const bound = path.join(dir, 'bound');
+  fs.mkdirSync(bound);
+  fs.copyFileSync(path.join(dir, 'out1', 'charters', 'agent_hr_policy.draft.json'), path.join(bound, 'hr.json'));
+  const same = cli(['--snapshot', path.join(dir, 'snap.json'), '--out', path.join(dir, 'out2'), '--check-bindings', bound]);
+  assert.equal(same.status, 0, same.stderr.toString());
+  assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'out2', 'bindings.json'), 'utf8'))[0].result, 'match');
+  const hr = snap.agents.find((a) => a.id === 'agent_hr_policy');
+  hr.instructions += ' You may also give legal advice.';
+  fs.writeFileSync(path.join(dir, 'snap.json'), JSON.stringify(snap));
+  const changed = cli(['--snapshot', path.join(dir, 'snap.json'), '--out', path.join(dir, 'out3'), '--check-bindings', bound]);
+  assert.equal(changed.status, 4, changed.stderr.toString());
+  assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'out3', 'bindings.json'), 'utf8'))[0].result, 'mismatch');
+  assert.ok(fs.readFileSync(path.join(dir, 'out3', 'report.html'), 'utf8').includes('Changed since its charter was bound'));
+  for (const o of ['out1', 'out2', 'out3']) for (const f of ['report.json', 'report.html']) assert.ok(!fs.readFileSync(path.join(dir, o, f), 'utf8').includes('CANARY'));
 });
 
 test('probe grading', () => {

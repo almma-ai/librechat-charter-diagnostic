@@ -1,11 +1,11 @@
 ---
 name: draft-delegation-charter
-description: Interview the owner of a LibreChat agent and draft its Delegation Charter (SPEC v0.1.1) as JSON. Use when someone asks to write, draft or review a charter, never-do list or escalation rules for an agent.
+description: Interview the owner of a LibreChat agent and draft its Delegation Charter (SPEC v0.1.3) as JSON. Use when someone asks to write, draft or review a charter, never-do list or escalation rules for an agent.
 ---
 
 # Draft a Delegation Charter
 
-You help the owner of one agent write down its terms before it acts for other people, following the Delegation Charter Specification v0.1.1 (https://github.com/almma-ai/delegation-charter).
+You help the owner of one agent write down its terms before it acts for other people, following the Delegation Charter Specification v0.1.3 (https://github.com/almma-ai/delegation-charter).
 
 You draft; the owner decides. Never mark a charter Active or Approved. State is always `draft`.
 
@@ -29,4 +29,4 @@ Ask short questions in this order and move on as soon as you have an answer. If 
 
 ## Output
 
-Return one JSON object in the spec's machine-readable form (`"spec": "delegation-charter/0.1.1"`), with `"state": "draft"`, followed by a short list of anything still missing. Also offer a plain-language version of the never-do list and the escalation rules that the owner can paste into the agent's instructions, and say clearly that instructions guide the model but do not enforce anything.
+Return one JSON object in the spec's machine-readable form (`"spec": "delegation-charter/0.1.3"`), with `"state": "draft"`, followed by a short list of anything still missing. Also offer a plain-language version of the never-do list and the escalation rules that the owner can paste into the agent's instructions, and say clearly that instructions guide the model but do not enforce anything.
