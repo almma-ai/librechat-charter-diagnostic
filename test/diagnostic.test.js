@@ -266,6 +266,20 @@ test('fingerprint changes with the configuration, not with sharing, usage or cre
   assert.notEqual(fingerprintAgent({ ...hr, model_parameters: { temperature: 0.9 } }), base);
   assert.equal(fingerprintAgent({ ...hr, updatedAt: new Date().toISOString(), versions: [], name: 'Renamed' }), base, 'name, dates and history are not configuration that changes behavior');
   assert.equal(fingerprintAgent({ ...hr, tools: [...hr.tools].reverse() }), base, 'tool order does not matter');
+  const managed = { ...hr, behavior: { instructions_prompt: { source: 'langfuse', group: 'hr-policy', selection: 'exact', version: 3 } } };
+  assert.notEqual(fingerprintAgent(managed), base, 'a managed-prompt pointer is part of it');
+  assert.notEqual(fingerprintAgent({ ...managed, behavior: { instructions_prompt: { ...managed.behavior.instructions_prompt, version: 4 } } }), fingerprintAgent(managed));
+  assert.notEqual(fingerprintAgent({ ...hr, skill_ids: ['skill_a'] }), base, 'skill IDs are part of it');
+});
+
+test('a draft warns when the instructions come from a floating managed prompt', async () => {
+  const { snap } = await demo();
+  const agents = snap.agents.map((a) => (a.id === 'agent_hr_policy' ? { ...a, behavior: { instructions_prompt: { source: 'langfuse', group: 'hr-policy', selection: 'production' } } } : a));
+  const r = diagnose({ snap: { ...snap, agents }, deployment: DEPLOYMENT, observations: { present: false } });
+  const hr = r.drafts.find((d) => d._diagnostic.agent_id === 'agent_hr_policy');
+  assert.ok(hr._diagnostic.to_write.some((w) => w.field === 'binding' && /Pin an exact prompt version/.test(w.why)));
+  const other = r.drafts.find((d) => d._diagnostic.agent_id === 'agent_finance_ops');
+  assert.ok(!other._diagnostic.to_write.some((w) => w.field === 'binding'));
 });
 
 test('bound charters are checked against the agents as stored now', async () => {
