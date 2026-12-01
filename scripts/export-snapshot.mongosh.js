@@ -66,7 +66,7 @@ const out = {
 });
 
 out.agents = db.agents
-  .find({}, { _id: 1, id: 1, name: 1, description: 1, instructions: 1, provider: 1, model: 1, tools: 1, actions: 1, mcpServerNames: 1, edges: 1, agent_ids: 1, subagents: 1, skills: 1, skills_enabled: 1, author: 1, authorName: 1, support_contact: 1, category: 1, is_promoted: 1, recursion_limit: 1, end_after_tools: 1, tool_options: 1, memory_scope: 1, tenantId: 1, createdAt: 1, updatedAt: 1, 'versions.updatedAt': 1, 'versions.createdAt': 1, 'versions.updatedBy': 1, 'versions.tools': 1 })
+  .find({}, { _id: 1, id: 1, name: 1, description: 1, instructions: 1, provider: 1, model: 1, tools: 1, actions: 1, mcpServerNames: 1, edges: 1, agent_ids: 1, subagents: 1, skills: 1, skills_enabled: 1, author: 1, authorName: 1, support_contact: 1, category: 1, is_promoted: 1, recursion_limit: 1, end_after_tools: 1, tool_options: 1, memory_scope: 1, model_parameters: 1, tool_resources: 1, artifacts: 1, text_only: 1, hide_sequential_outputs: 1, instructionsPrompt: 1, repositoryInstructions: 1, skills_scope: 1, code_environment_id: 1, tenantId: 1, createdAt: 1, updatedAt: 1, 'versions.updatedAt': 1, 'versions.createdAt': 1, 'versions.updatedBy': 1, 'versions.tools': 1 })
   .toArray();
 
 out.users = has('users') ? db.users.find({}, { _id: 1, name: 1, username: 1, role: 1, provider: 1 }).toArray().map((u) => ({ _id: s(u._id), name: u.name || u.username || null, role: u.role || null, provider: u.provider || null })) : [];

@@ -111,7 +111,8 @@ function build() {
       recursion_limit: spec.recursion_limit,
       versions,
       conversation_starters: [],
-      tool_resources: {},
+      model_parameters: { temperature: 0.3, apiKey: 'SECRET-NEVER-READ' },
+      tool_resources: spec.files ? { file_search: { file_ids: spec.files, vector_store_ids: ['vs_demo'] } } : {},
       createdAt,
       updatedAt: ago(Math.min(...(spec.versions || [{ at: spec.created }]).map((v) => v.at))),
     });
@@ -150,6 +151,7 @@ function build() {
 
   add({
     key: 'hr_policy',
+    files: ['file_hr_handbook_2026'],
     name: 'HR Policy Assistant',
     description: 'Answers questions about the employee handbook.',
     instructions: [

@@ -14,7 +14,7 @@ Every file that can execute starts with a `SECURITY REVIEW` header listing its n
 
 | File | Run by | Can touch |
 | --- | --- | --- |
-| `bin/charter-diagnose.js` | A LibreChat admin | Reads MongoDB (read-only queries); POSTs to the admin's own LibreChat Agents API only with `--probe`; writes only inside `--out`. |
+| `bin/charter-diagnose.js` | A LibreChat admin | Reads MongoDB (read-only queries); POSTs to the admin's own LibreChat Agents API only with `--probe`; with `--check-bindings`, reads the charter files in the folder it names; writes only inside `--out`. |
 | `hooks/record.js` | LibreChat, for six events of every agent run, when `DEPLOYMENT_PLUGIN_HOOKS=true` | Appends to its own `observations/` folder and prunes old files there. No network. Prints nothing, so it cannot block or change a tool call. |
 | `scripts/export-snapshot.mongosh.js` | A LibreChat admin, in mongosh | Read-only queries; prints JSON. |
 | `lib/*.js` | Loaded by the CLI | Each states its own claim; most are pure functions. |
@@ -45,7 +45,7 @@ Expected result: every line `PASS`, ending with `All checks passed.`
 | `eval(`, `new Function`, `vm`, `createRequire`, `import(`, `WebAssembly`, `process.binding` | `lib/resolve.js` (`createRequire`, limited to `mongodb` and `js-yaml`), `test/librechat-harness/run.ts` (one `import`) | Loads two packages from the LibreChat install. |
 | `require(` with a non-literal argument | `lib/resolve.js`, `test/fixtures/seed-demo.js` (`require.resolve('mongodb')`) | Same. |
 | `writeFile`, `appendFile`, `mkdir`, `unlink`, `rm`, `rename`, `symlink`, `chmod` | `bin/charter-diagnose.js`, `hooks/record.js`, `test/` | Report output; observation records and pruning; tests. |
-| `insert…(`, `update…(`, `delete…(`, `replaceOne(`, `drop…(`, `bulkWrite(`, `createIndex(` | `test/fixtures/seed-demo.js` (`insertMany(docs)`) | Demo data only. `.update(` appears once more, in `hooks/record.js`, as `createHash('sha256').update(…)`. |
+| `insert…(`, `update…(`, `delete…(`, `replaceOne(`, `drop…(`, `bulkWrite(`, `createIndex(` | `test/fixtures/seed-demo.js` (`insertMany(docs)`) | Demo data only. `.update(` appears twice more, as `createHash('sha256').update(…)`: in `hooks/record.js`, and in `lib/fingerprint.js`, which hashes each agent's stored configuration. |
 | `process.env` | `bin/charter-diagnose.js`, `lib/config.js`, `hooks/record.js`, `scripts/export-snapshot.mongosh.js`, `test/diagnostic.test.js`, `test/librechat-harness/run.ts` | Reads the keys each header lists. |
 | `JSON.stringify(…env…)`, `Object.keys(process.env)` | nowhere | The environment is never serialized. |
 | `http://` or `https://` in `bin/`, `lib/`, `hooks/`, `scripts/` | `localhost:3080` (default `--api-url`), and the spec's GitHub URL in `lib/diagnose.js`, shown as a link in the report | No other host is in runtime code. |

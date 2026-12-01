@@ -63,9 +63,9 @@ rule "database writes: only the demo seeder" \
   "\.(insert(One|Many)?|update(One|Many)|replaceOne|delete(One|Many)|remove|drop(Database|Index|Indexes)?|bulkWrite|createIndex(es)?|createCollection|findOneAnd(Update|Replace|Delete)|renameCollection)\(" \
   "^test/fixtures/seed-demo\.js:[0-9]+:.*insertMany\(docs\)"
 
-rule "legacy .update(): only the hash in hooks/record.js" \
+rule "legacy .update(): only the SHA-256 hashes in hooks/record.js and lib/fingerprint.js" \
   "\.update\(" \
-  "^hooks/record\.js:[0-9]+:.*createHash\('sha256'\)\.update"
+  "^(hooks/record|lib/fingerprint)\.js:[0-9]+:.*createHash\('sha256'\)\.update"
 
 rule "environment read only where declared" \
   "process\.env" \

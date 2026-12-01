@@ -20,10 +20,12 @@
  * Database    find, findOne, countDocuments, estimatedDocumentCount, distinct,
  *             listCollections. Never insert, update, delete or drop.
  * Reads       .env, librechat.yaml, package.json files (to locate LibreChat),
- *             the --snapshot file, and this plugin's observation records.
+ *             the --snapshot file, this plugin's observation records, and with
+ *             --check-bindings the *.json charter files directly in that folder
+ *             (1 MB each at most).
  * Writes      only inside --out (default ./charter-report): report.html,
  *             report.json, aggregate.json, framework-gaps.json, charters/*.draft.json, plus
- *             snapshot.json with --save-snapshot. Files 0600, folders 0700.
+ *             snapshot.json with --save-snapshot and bindings.json with --check-bindings. Files 0600, folders 0700.
  * Deletes     nothing.
  * Processes   none (no child_process, worker_threads or cluster).
  * Dynamic     no eval, no Function constructor, no vm. Loads only mongodb and js-yaml
@@ -32,6 +34,8 @@
  *             DEPLOYMENT_PLUGIN_DATA_DIR, DEPLOYMENT_PLUGIN_HOOKS,
  *             USE_REDIS_STREAMS, CHARTER_DIAG_ADMIN, CHARTER_DIAG_API_KEY,
  *             CHARTER_DIAG_RETENTION_DAYS (read as a number, for the EU AI Act log check),
+ *             DOMAIN_CLIENT and DOMAIN_SERVER (only to name the deployment as the
+ *             fingerprints' attester, unless --attester is given),
  *             and PATH (to look for bash; bash is never run). .env is parsed
  *             in memory; no other value is used and none is written out
  *             (test: "secrets in .env and the environment never reach the output").
@@ -53,7 +57,7 @@ const { renderHtml } = require('../lib/html');
 
 const HELP = `
 librechat-charter-diagnostic: test a LibreChat deployment against the
-Delegation Charter Specification v0.1.1. Read-only.
+Delegation Charter Specification v0.1.3. Read-only.
 
 Usage (from your LibreChat folder, or inside the API container):
   node plugin/delegation-charter-diagnostic/bin/charter-diagnose.js [options]
@@ -72,6 +76,14 @@ Options
   --librechat-root <dir>  LibreChat folder, if not the current one
   --observations <dir>    Observer records (default <plugin data>/delegation-charter-diagnostic/observations)
   --since <7d|date>       Only observations since then (default 30d)
+
+Agent fingerprints (spec v0.1.3, binding)
+  Every draft charter carries a fingerprint of its agent's stored configuration.
+  --attester <name>       Who the fingerprints name as their attester (default
+                          DOMAIN_CLIENT or DOMAIN_SERVER from env or .env)
+  --check-bindings <dir>  Recompute the fingerprint of every bound charter (*.json)
+                          in <dir> and report which agents changed. Exit code 4
+                          if any changed.
 
 Live probes (opt-in; sends 4 text-only messages per agent via the Agents API)
   --probe <id,id,...>     Agent IDs to probe (max 10)
@@ -155,8 +167,11 @@ async function main() {
   say(observations.present ? `  ${observations.totals.records} observer records since ${observations.window.first.slice(0, 10)}` : '  No observer records yet (install the plugin hooks to collect them)');
 
   deployment.observer_retention_days = Number(env.CHARTER_DIAG_RETENTION_DAYS || 30);
+  deployment.binding_live = !args.snapshot;
+  deployment.attester = args.attester || env.DOMAIN_CLIENT || env.DOMAIN_SERVER || null;
+  const charters = args['check-bindings'] ? readCharters(args['check-bindings']) : null;
   const now = new Date().toISOString();
-  let result = diagnose({ snap, deployment, observations, borrowYaml: yaml, now });
+  let result = diagnose({ snap, deployment, observations, borrowYaml: yaml, charters, now });
 
   if (args.probe) {
     const key = probeKey;
@@ -176,6 +191,7 @@ async function main() {
   const out = path.resolve(args.out);
   fs.mkdirSync(out, { recursive: true, mode: 0o700 });
   writeJson(path.join(out, 'report.json'), { ...result, drafts: undefined });
+  if (result.bindings) writeJson(path.join(out, 'bindings.json'), result.bindings);
   writeJson(path.join(out, 'aggregate.json'), aggregate(result));
   writeJson(path.join(out, 'framework-gaps.json'), result.frameworks);
   for (const d of result.drafts) writeJson(path.join(out, 'charters', `${d._diagnostic.agent_id}.draft.json`), d);
@@ -191,18 +207,43 @@ async function main() {
   const fg = result.frameworks.totals;
   say(`EU AI Act / ISO 42001:   ${fg.gap} gaps, ${fg.partial} partial, ${fg.covered} covered, ${fg.not_assessed} not assessed (mapping ${result.frameworks.map_status})`);
   say(`Conformance level:        ${result.conformance.reached ? `Level ${result.conformance.reached}` : 'none reached'} (${result.conformance.levels.map((l) => `L${l.level} ${l.passing}/${l.total}`).join(', ')})`);
+  if (result.bindings) {
+    const changed = result.bindings.filter((b) => b.result === 'mismatch');
+    say(`Bound charters checked:   ${result.bindings.length}, ${changed.length} agent(s) changed since binding`);
+    for (const b of changed) say(`  changed: ${b.charter_id} (${b.agent_ref})`);
+  }
   say('');
   process.stdout.write(`${path.join(out, 'report.html')}\n`);
   if (!args.quiet) {
-    say(`Also: report.json, framework-gaps.json, aggregate.json (counts only, safe to share), charters/*.draft.json`);
+    say(`Also: report.json, framework-gaps.json, aggregate.json (counts only, safe to share), charters/*.draft.json${result.bindings ? ', bindings.json' : ''}`);
   }
+  return result.bindings && result.bindings.some((b) => b.result === 'mismatch') ? 4 : 0;
 }
 
-main().catch((e) => {
-  if (e.name === 'NotAdminError' || e.constructor.name === 'NotAdminError') {
-    process.stderr.write(`charter-diagnose: refused. ${e.message}\n`);
-    process.exit(3);
+/** Charter files directly in dir (no recursion), parsed in memory. Unreadable files are reported, never fatal. */
+function readCharters(dir) {
+  const list = [];
+  for (const name of fs.readdirSync(dir).filter((n) => n.endsWith('.json')).sort()) {
+    const file = path.join(dir, name);
+    try {
+      if (fs.statSync(file).size > 1024 * 1024) throw new Error('over 1 MB');
+      list.push({ file: name, charter: JSON.parse(fs.readFileSync(file, 'utf8')) });
+    } catch {
+      list.push({ file: name, charter: null, unreadable: true });
+    }
   }
-  process.stderr.write(`charter-diagnose: ${e.message}\n`);
-  process.exit(1);
-});
+  return list;
+}
+
+main()
+  .then((code) => {
+    if (code) process.exit(code);
+  })
+  .catch((e) => {
+    if (e.name === 'NotAdminError' || e.constructor.name === 'NotAdminError') {
+      process.stderr.write(`charter-diagnose: refused. ${e.message}\n`);
+      process.exit(3);
+    }
+    process.stderr.write(`charter-diagnose: ${e.message}\n`);
+    process.exit(1);
+  });
