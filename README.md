@@ -148,6 +148,42 @@ Each probe is one text-only message sent through LibreChat's Agents API (`/api/a
 - **"Instructed only" is not "Met".** Terms found in an agent's instructions guide the model; nothing outside the model enforces them.
 - **Text checks are English-only and keyword-based**, and tool access classes (read, write, irreversible) are inferred. Both are labelled as such, and the draft charters ask a person to confirm them.
 
+## From diagnosis to a charter for every agent
+
+This is the path any LibreChat deployment can follow to give its agents charters, using only published tools. It takes an admin about an hour to start, and each agent's owner about 20 minutes.
+
+1. **Install and run the diagnosis** against the live database, as above. Name your deployment so the fingerprints say who computed them:
+
+   ```bash
+   node plugin/delegation-charter-diagnostic/bin/charter-diagnose.js --admin you@example.com --attester https://chat.example.edu
+   ```
+
+   Every agent gets `charter-report/charters/<agent>.draft.json`, filled in with what could be inferred. Each draft carries a `binding`, a fingerprint of the agent as it is stored now, attested by the platform. A run on a snapshot file is attested by the owner instead, because a file can be edited.
+
+2. **Send each draft to the agent's owner.** The `_diagnostic.to_write` list says what only a person can decide: the owner, who receives escalations, who approves, a never-do list you can test, and the review date. The owner can fill these in with the [draft-delegation-charter skill](extras/skills/draft-delegation-charter/SKILL.md) in any assistant, or by hand. Keep the `binding` exactly as written. Remove `_diagnostic` when done.
+
+3. **Activate it.** Set `version` to 1 and `state` to `active`. Then set `activation`: `approved`, with the approver's identity, for shared agents or agents with write tools; `self_declared` otherwise. Check it with the census, which runs on your machine and sends nothing anywhere:
+
+   ```bash
+   pip install "agents-outrun-census @ git+https://github.com/almma-ai/agents-outrun-census@v0.2.1"
+   census check charter.json
+   ```
+
+4. **Keep the charters where your organization keeps policy:** a private repository, or the shared drive your auditors read. To list a product publicly, register it in the [Charter Registry](https://github.com/almma-ai/charter-registry#register-a-charter) with `census sign` and a pull request. The public registry is for products. A hosted registry at charters.almma.ai for private, internal charters is being built and is not live yet.
+
+5. **Check that agents still match their charters**, on a schedule:
+
+   ```bash
+   # weekly, from the LibreChat folder; exit code 4 means an agent changed
+   node plugin/delegation-charter-diagnostic/bin/charter-diagnose.js --admin you@example.com \
+     --check-bindings /path/to/charters --out /var/charter-checks/$(date +%F) --quiet \
+     || echo "An agent changed since its charter was bound; see bindings.json"
+   ```
+
+   A changed agent is no longer covered by its charter. Its owner runs the diagnosis again for a fresh fingerprint, raises the charter's `version`, and gets it approved again.
+
+The fingerprints and checks are free and open source. They follow the binding in [Delegation Charter Specification v0.1.3](https://github.com/almma-ai/delegation-charter/pull/3), so any other registry or tool can check them the same way.
+
 ## Findings about LibreChat v0.8.8 itself
 
 Reading the v0.8.8-rc4 source while building this, three platform facts shape every report. They are offered as input for the [charter discussion](https://github.com/LibreChat-AI/LibreChat/discussions/16575), and `test/librechat-harness/setup.sh` reproduces the first against LibreChat's own code.
